@@ -61,6 +61,8 @@ Os scripts de referência ficam em `src/EntityFramework/Schema`.
 
 ## Contratos
 
+- [Reprodução isolada da suíte de contratos Zabbix](docs/PLAN-TESTE-RESOLUCAO-DNS.md)
+
 Os modelos públicos em `src/Contracts` possuem documentação XML em classes,
 enums, constantes e propriedades. A documentação gerada é incluída no pacote
 para aparecer no IntelliSense dos projetos consumidores.
