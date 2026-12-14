@@ -109,6 +109,9 @@ namespace Sufficit.Gateway.Zabbix
         /// <summary>No telephone dispatch could be started.</summary>
         public const string AlertDispatchFailed = "SGZ3006";
 
+        /// <summary>The alert was recorded, but the integration is disabled and no call was placed.</summary>
+        public const string AlertAcceptedIntegrationDisabled = "SGZ3007";
+
         /// <summary>A tenant context identifier is required.</summary>
         public const string ContextIdRequired = "SGZ3101";
 

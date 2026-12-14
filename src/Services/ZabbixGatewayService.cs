@@ -56,7 +56,48 @@ namespace Sufficit.Gateway.Zabbix
                     "A Zabbix integration identifier is required.");
             }
 
-            var integration = await GetActiveIntegrationAsync(contextId, id, cancellationToken);
+            var integration = await GetTenantIntegrationAsync(contextId, id, cancellationToken);
+            if (!integration.Enabled)
+            {
+                // The on/off switch lives in the Sufficit panel: record the alert so it shows up there,
+                // and answer success so Zabbix does not keep retrying a delivery that reached us.
+                var ignored = new ZabbixAlertExecution
+                {
+                    Id = Guid.NewGuid(),
+                    ContextId = contextId,
+                    IntegrationId = integration.Id,
+                    SourceEventId = NormalizeOptionalText(request?.SourceEventId),
+                    Host = NormalizeOptionalText(request?.Host),
+                    Trigger = NormalizeOptionalText(request?.Trigger),
+                    Severity = NormalizeOptionalText(request?.Severity),
+                    Subject = NormalizeOptionalText(request?.Subject),
+                    Status = ZabbixAlertExecutionStatus.Validated,
+                    StartedAtUtc = DateTime.UtcNow,
+                    FinishedAtUtc = DateTime.UtcNow,
+                    ErrorCode = ZabbixGatewayMessageCodes.IntegrationDisabled,
+                    Error = "The Zabbix integration is disabled; no call was placed.",
+                };
+                await _provider.UpdateExecution(ignored, cancellationToken);
+
+                _logger.LogInformation(
+                    "zabbix alert recorded for disabled integration: alert={alertid}, integration={id}, context={contextid}, sourceEventId={sourceeventid}",
+                    ignored.Id,
+                    integration.Id,
+                    contextId,
+                    request?.SourceEventId);
+
+                return new ZabbixAlertStartResult
+                {
+                    Accepted = true,
+                    AlertId = ignored.Id,
+                    ContextId = contextId,
+                    Id = integration.Id,
+                    Status = ignored.Status,
+                    MessageCode = ZabbixGatewayMessageCodes.AlertAcceptedIntegrationDisabled,
+                    Message = "alert recorded; integration disabled",
+                };
+            }
+
             ValidateDigit(integration.Digit);
             var resolvedIdentifier = await ValidateIdentifierAsync(contextId, integration.Identifier, cancellationToken);
             var destinations = await _provider.ListDestinations(id, cancellationToken);
@@ -305,9 +346,27 @@ namespace Sufficit.Gateway.Zabbix
 
         /// <summary>
         /// Loads an integration and enforces that it belongs to the informed context and is enabled.
-        /// Used by <see cref="StartAlertAsync(System.Guid, System.Guid, ZabbixAlertStartRequest?, System.Threading.CancellationToken)"/> before any execution is persisted.
+        /// <see cref="StartAlertAsync(System.Guid, System.Guid, ZabbixAlertStartRequest?, System.Threading.CancellationToken)"/>
+        /// does not use it: alerts for a disabled integration are recorded instead of rejected.
         /// </summary>
         public async Task<ZabbixGatewayIntegration> GetActiveIntegrationAsync(Guid contextId, Guid id, CancellationToken cancellationToken = default)
+        {
+            var integration = await GetTenantIntegrationAsync(contextId, id, cancellationToken);
+            if (!integration.Enabled)
+            {
+                throw new ZabbixGatewayException(
+                    ZabbixGatewayMessageCodes.IntegrationDisabled,
+                    ZabbixGatewayErrorKind.Conflict,
+                    "The Zabbix integration is disabled.");
+            }
+
+            return integration;
+        }
+
+        /// <summary>
+        /// Loads an integration and enforces that it belongs to the informed context, whether enabled or not.
+        /// </summary>
+        private async Task<ZabbixGatewayIntegration> GetTenantIntegrationAsync(Guid contextId, Guid id, CancellationToken cancellationToken)
         {
             var integration = await _provider.GetByIdAsync(id, cancellationToken)
                 ?? throw new ZabbixGatewayException(
@@ -321,14 +380,6 @@ namespace Sufficit.Gateway.Zabbix
                     ZabbixGatewayMessageCodes.IntegrationContextMismatch,
                     ZabbixGatewayErrorKind.Forbidden,
                     "The Zabbix integration does not belong to the supplied tenant context.");
-            }
-
-            if (!integration.Enabled)
-            {
-                throw new ZabbixGatewayException(
-                    ZabbixGatewayMessageCodes.IntegrationDisabled,
-                    ZabbixGatewayErrorKind.Conflict,
-                    "The Zabbix integration is disabled.");
             }
 
             return integration;
