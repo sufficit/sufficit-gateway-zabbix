@@ -197,10 +197,61 @@ public sealed class ZabbixContractTests
         });
 
         Assert.Equal(
-            "Alerta Zabbix. Severidade: High. Host: database-01. Replication stopped. No events received. Check the replica.",
+            "Alerta Zabbix. Severidade: Alta. Host: database-01. Replication stopped. No events received. Check the replica.",
             text);
         Assert.DoesNotContain('\r', text);
         Assert.DoesNotContain('\n', text);
+    }
+
+    [Fact]
+    public void DispatchText_SpeaksCustomSpeechVerbatim()
+    {
+        var text = ZabbixGatewayService.BuildDispatchText(new ZabbixAlertStartRequest
+        {
+            Severity = "High",
+            Host = "nobreak-01",
+            Speech = "Atenção: o nobreak da filial\r\nestá sem energia.",
+        });
+
+        Assert.Equal("Atenção: o nobreak da filial está sem energia.", text);
+    }
+
+    [Theory]
+    [InlineData("*UNKNOWN*")]
+    [InlineData("{EVENT.TAGS.sufficit_speech}")]
+    [InlineData("   ")]
+    public void DispatchText_IgnoresUnresolvedSpeech(string speech)
+    {
+        var text = ZabbixGatewayService.BuildDispatchText(new ZabbixAlertStartRequest
+        {
+            Severity = "Disaster",
+            Host = "nobreak-01",
+            Speech = speech,
+        });
+
+        Assert.StartsWith("Alerta Zabbix. Severidade: Desastre.", text);
+    }
+
+    [Theory]
+    [InlineData("Not classified", "Não classificado")]
+    [InlineData("Information", "Informação")]
+    [InlineData("Warning", "Atenção")]
+    [InlineData("Average", "Média")]
+    [InlineData("High", "Alta")]
+    [InlineData("Disaster", "Desastre")]
+    [InlineData("Crítico", "Crítico")]
+    public void DispatchText_TranslatesKnownSeverities(string severity, string spoken)
+    {
+        var text = ZabbixGatewayService.BuildDispatchText(new ZabbixAlertStartRequest { Severity = severity });
+
+        Assert.Equal($"Alerta Zabbix. Severidade: {spoken}.", text);
+    }
+
+    [Fact]
+    public void WebhookScript_ForwardsTheSpeechTag()
+    {
+        Assert.Contains("speech: params.Speech", ZabbixAutomationService.GetWebhookScript());
+        Assert.Equal("{EVENT.TAGS.sufficit_speech}", ZabbixAutomationService.SpeechMacro);
     }
 
     [Fact]

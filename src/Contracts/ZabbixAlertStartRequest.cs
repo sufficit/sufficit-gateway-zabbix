@@ -55,5 +55,13 @@ namespace Sufficit.Gateway.Zabbix
         [JsonPropertyName("message")]
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull | JsonIgnoreCondition.WhenWritingDefault)]
         public string? Message { get; set; }
+
+        /// <summary>
+        /// Customer-written spoken text from the trigger tag <c>sufficit_speech</c>, with Zabbix macros already resolved.
+        /// When present it replaces the generated narration; unresolved values fall back to it.
+        /// </summary>
+        [JsonPropertyName("speech")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull | JsonIgnoreCondition.WhenWritingDefault)]
+        public string? Speech { get; set; }
     }
 }

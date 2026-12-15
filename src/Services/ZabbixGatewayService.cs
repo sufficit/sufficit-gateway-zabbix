@@ -767,8 +767,12 @@ namespace Sufficit.Gateway.Zabbix
 
         internal static string BuildDispatchText(ZabbixAlertStartRequest? request)
         {
+            var custom = ResolveCustomSpeech(request?.Speech);
+            if (custom != null)
+                return BoundSpokenText(NormalizeSpokenText(custom));
+
             var parts = new List<string> { "Alerta Zabbix." };
-            AddSpokenPart(parts, "Severidade", request?.Severity);
+            AddSpokenPart(parts, "Severidade", TranslateSeverity(request?.Severity));
             AddSpokenPart(parts, "Host", request?.Host);
 
             var subject = NormalizeOptionalText(request?.Subject)
@@ -780,11 +784,40 @@ namespace Sufficit.Gateway.Zabbix
             if (message != null && !string.Equals(message, subject, StringComparison.OrdinalIgnoreCase))
                 parts.Add(EnsureSentence(message));
 
-            var text = NormalizeSpokenText(string.Join(" ", parts));
-            return text.Length <= MaxDispatchTextLength
+            return BoundSpokenText(NormalizeSpokenText(string.Join(" ", parts)));
+        }
+
+        private static string BoundSpokenText(string text)
+            => text.Length <= MaxDispatchTextLength
                 ? text
                 : text.Substring(0, MaxDispatchTextLength - 1).TrimEnd() + ".";
+
+        /// <summary>
+        /// Zabbix sends <c>*UNKNOWN*</c> for a missing tag and leaves a macro literal when it cannot expand it;
+        /// both mean the trigger has no custom text.
+        /// </summary>
+        internal static string? ResolveCustomSpeech(string? speech)
+        {
+            var value = NormalizeOptionalText(speech);
+            if (value == null
+                || string.Equals(value, "*UNKNOWN*", StringComparison.Ordinal)
+                || (value.StartsWith("{", StringComparison.Ordinal) && value.EndsWith("}", StringComparison.Ordinal)))
+                return null;
+            return value;
         }
+
+        /// <summary>Speaks the standard Zabbix severity names in Portuguese; anything else is kept as sent.</summary>
+        internal static string? TranslateSeverity(string? severity)
+            => NormalizeOptionalText(severity) switch
+            {
+                "Not classified" => "Não classificado",
+                "Information" => "Informação",
+                "Warning" => "Atenção",
+                "Average" => "Média",
+                "High" => "Alta",
+                "Disaster" => "Desastre",
+                var other => other,
+            };
 
         private static void AddSpokenPart(ICollection<string> parts, string label, string? value)
         {

@@ -343,6 +343,7 @@ namespace Sufficit.Gateway.Zabbix
                 new { name = "Severity", value = "{EVENT.SEVERITY}" },
                 new { name = "Subject", value = "{ALERT.SUBJECT}" },
                 new { name = "Message", value = "{ALERT.MESSAGE}" },
+                new { name = "Speech", value = SpeechMacro },
             };
 
             var messageTemplates = new[]
@@ -852,7 +853,10 @@ namespace Sufficit.Gateway.Zabbix
         private static string GetManagedName(Guid integrationId)
             => $"Sufficit Voice Alerts — {integrationId:D}";
 
-        private static string GetWebhookScript()
+        /// <summary>Trigger tag the customer fills with the spoken text (see the sufficit-zabbix-voice-alerts skill).</summary>
+        internal const string SpeechMacro = "{EVENT.TAGS.sufficit_speech}";
+
+        internal static string GetWebhookScript()
             => @"var params = JSON.parse(value);
 var request = new HttpRequest();
 request.addHeader('Content-Type: application/json');
@@ -863,7 +867,8 @@ var payload = {
     trigger: params.Trigger,
     severity: params.Severity,
     subject: params.Subject,
-    message: params.Message
+    message: params.Message,
+    speech: params.Speech
 };
 
 var response = request.post(params.URL, JSON.stringify(payload));
